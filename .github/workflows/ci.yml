@@ -1,0 +1,142 @@
+name: Frappe Application CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/**'
+      - '.github/workflows/ci.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/**'
+      - '.github/workflows/ci.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  detect-changes:
+    name: Detect Changed Applications
+    runs-on: ubuntu-latest
+
+    outputs:
+      apps: ${{ steps.changes.outputs.apps }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Identify modified applications
+        id: changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          ALL_APPS='["fleet_core","trip_core","pay_core"]'
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            FILES=$(git diff --no-renames --name-only \
+              "$BASE_SHA...$HEAD_SHA")
+          elif [[ "$BEFORE_SHA" =~ ^0+$ ]] ||
+               ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            FILES=$(git diff --no-renames --name-only \
+              "$BEFORE_SHA" "$GITHUB_SHA")
+          fi
+
+          echo "Changed files:"
+          printf '%s\n' "$FILES"
+
+          if grep -qxF '.github/workflows/ci.yml' <<< "$FILES"; then
+            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          APPS=()
+
+          for APP in fleet_core trip_core pay_core
+          do
+            if grep -q "^apps/$APP/" <<< "$FILES"; then
+              APPS+=("$APP")
+            fi
+          done
+
+          JSON=$(jq -cn --args '$ARGS.positional' "${APPS[@]}")
+
+          echo "Selected applications: $JSON"
+          echo "apps=$JSON" >> "$GITHUB_OUTPUT"
+
+  application-check:
+    name: Check ${{ matrix.app }}
+    needs: detect-changes
+
+    if: needs.detect-changes.outputs.apps != '[]'
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.detect-changes.outputs.apps) }}
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify application directory
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          echo "Selected application: $APP"
+
+          test -d "apps/$APP"
+          test -f "apps/$APP/pyproject.toml"
+
+          echo "Application directory verified"
+
+      - name: Identify DocType test files
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          FILES=$(find "apps/$APP" \
+            -path '*/doctype/*/test_*.py' -type f)
+
+          if [[ -z "$FILES" ]]; then
+            echo "No DocType test files found"
+            exit 1
+          fi
+
+          printf '%s\n' "$FILES"
+
+      - name: Verify unit test classes
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          grep -rnE \
+            '^class [[:alnum:]_]+\(UnitTestCase\)' \
+            "apps/$APP" \
+            --include="test_*.py"
