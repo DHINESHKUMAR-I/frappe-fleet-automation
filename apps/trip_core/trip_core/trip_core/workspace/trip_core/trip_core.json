@@ -1,0 +1,78 @@
+{
+ "charts": [],
+ "content": "[{\"id\":\"tc_hdr_1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Trip Core</b></span>\",\"col\":12}},{\"id\":\"tc_sc_1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Trip\",\"col\":4}},{\"id\":\"tc_sc_2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Trip Assignment\",\"col\":4}},{\"id\":\"tc_sp_1\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"tc_card_1\",\"type\":\"card\",\"data\":{\"card_name\":\"Trip Operations\",\"col\":6}}]",
+ "creation": "2026-12-18 07:20:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "map",
+ "idx": 1,
+ "is_hidden": 0,
+ "label": "Trip Core",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Trip Operations",
+   "link_count": 2,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Trip",
+   "link_count": 0,
+   "link_to": "Trip",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Trip Assignment",
+   "link_count": 0,
+   "link_to": "Trip Assignment",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-18 07:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Trip Core",
+ "name": "Trip Core",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 11.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "label": "Trip",
+   "link_to": "Trip",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "label": "Trip Assignment",
+   "link_to": "Trip Assignment",
+   "stats_filter": "[]",
+   "type": "DocType"
+  }
+ ],
+ "standard": 1,
+ "title": "Trip Core",
+ "type": "Workspace"
+}

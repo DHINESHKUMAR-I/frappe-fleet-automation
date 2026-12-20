@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+env/
+
+# Environment configurations
+.env
+.env.*
+
+# Frappe
+sites/
+site_config.json
+common_site_config.json
+logs/
+
+# Database backups
+*.sql
+*.sql.gz
+*.bak
+
+# Credentials
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# IDE
+.vscode/
+.idea/
+
+# Test reports
+reports/
+*.log

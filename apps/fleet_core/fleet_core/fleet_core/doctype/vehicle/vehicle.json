@@ -1,0 +1,150 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "field:vehicle_number",
+ "creation": "2026-12-16 15:03:34.757828",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "basic_details_section",
+  "vehicle_number",
+  "vehicle_name",
+  "vehicle_type",
+  "column_break_basic",
+  "registration_date",
+  "status",
+  "specifications_section",
+  "vehicle_capacity",
+  "rate_per_km",
+  "column_break_specs",
+  "current_odometer",
+  "description_section",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "basic_details_section",
+   "fieldtype": "Section Break",
+   "label": "Vehicle Details"
+  },
+  {
+   "description": "Registration plate number (automatically converted to uppercase)",
+   "fieldname": "vehicle_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Vehicle Number",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "vehicle_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Vehicle Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "vehicle_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Vehicle Type",
+   "options": "Car\nTruck\nVan\nBus",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_basic",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "registration_date",
+   "fieldtype": "Date",
+   "label": "Registration Date",
+   "reqd": 1
+  },
+  {
+   "default": "Available",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Available\nIn Trip\nMaintenance\nInactive",
+   "reqd": 1
+  },
+  {
+   "fieldname": "specifications_section",
+   "fieldtype": "Section Break",
+   "label": "Capacity & Pricing"
+  },
+  {
+   "description": "Must be greater than zero",
+   "fieldname": "vehicle_capacity",
+   "fieldtype": "Float",
+   "label": "Vehicle Capacity",
+   "reqd": 1
+  },
+  {
+   "description": "Rate per kilometer (must be greater than zero)",
+   "fieldname": "rate_per_km",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Rate Per KM",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_specs",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Non-negative odometer reading in KM",
+   "fieldname": "current_odometer",
+   "fieldtype": "Float",
+   "label": "Current Odometer"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "description_section",
+   "fieldtype": "Section Break",
+   "label": "Additional Information"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
+ "links": [],
+ "modified": "2026-12-18 07:05:00.000000",
+ "modified_by": "Administrator",
+ "module": "Fleet Core",
+ "name": "Vehicle",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "vehicle_number,vehicle_name,vehicle_type",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
