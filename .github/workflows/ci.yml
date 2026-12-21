@@ -92,7 +92,8 @@ jobs:
         options: >-
           --health-cmd="redis-cli ping"
           --health-interval=5s --health-timeout=3s --health-retries=12
- steps:
+
+    steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -121,6 +122,7 @@ jobs:
           python -m pip install uv
           uv tool install --python "$(command -v python)" frappe-bench==5.31.1
           uv tool dir --bin >> "$GITHUB_PATH"
+
       - name: Verify services and configure MariaDB
         run: |
           python --version
