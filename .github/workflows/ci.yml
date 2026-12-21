@@ -188,7 +188,7 @@ jobs:
           set -euo pipefail
           cd "$HOME/frappe-bench"
           mkdir -p "$RUNNER_TEMP/reports"
-          bench --site "$SITE" run-tests --app "$APP" --test-category unit \
+          bench --site "$SITE" run-tests --app "$APP" --test-category all \
             --junit-xml-output "$RUNNER_TEMP/reports/$APP.xml" \
             2>&1 | tee "$RUNNER_TEMP/reports/$APP.log"
 
