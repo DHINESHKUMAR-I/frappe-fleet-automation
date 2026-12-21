@@ -55,7 +55,7 @@ jobs:
           PY
 
   application-check:
-    name: Unit tests - ${{ matrix.app }}
+    name: All tests - ${{ matrix.app }}
     needs: detect-changes
     if: needs.detect-changes.outputs.apps != '[]'
     runs-on: ubuntu-24.04
@@ -181,16 +181,20 @@ jobs:
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" list-apps
 
-      - name: Run only unit tests for the selected app
+      - name: Run unit and integration tests for the selected app
         id: tests
         shell: bash
         run: |
           set -euo pipefail
           cd "$HOME/frappe-bench"
           mkdir -p "$RUNNER_TEMP/reports"
-          bench --site "$SITE" run-tests --app "$APP" --test-category all \
-            --junit-xml-output "$RUNNER_TEMP/reports/$APP.xml" \
-            2>&1 | tee "$RUNNER_TEMP/reports/$APP.log"
+          result=0
+          for category in unit integration; do
+            report="$RUNNER_TEMP/reports/$APP-$category"
+            bench --site "$SITE" run-tests --app "$APP" --test-category "$category" \
+              --junit-xml-output "$report.xml" 2>&1 | tee "$report.log" || result=1
+          done
+          exit "$result"
 
       - name: Check JUnit results and write summary
         if: always() && steps.tests.outcome != 'skipped'
@@ -199,27 +203,34 @@ jobs:
           import os, pathlib, xml.etree.ElementTree as ET
           app = os.environ["APP"]
           folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "reports"
-          cases = [c for f in folder.rglob("*.xml") for c in ET.parse(f).iter("testcase")]
-          failed = sum(c.find("failure") is not None for c in cases)
-          errors = sum(c.find("error") is not None for c in cases)
-          skipped = sum(c.find("skipped") is not None for c in cases)
-          passed = len(cases) - failed - errors - skipped
-          summary = (f"### {app} unit tests\n\nPassed | Failed | Errors | Skipped\n"
-                     f"--- | --- | --- | ---\n{passed} | {failed} | {errors} | {skipped}")
+          lines = [f"### {app} tests", "", "Category | Passed | Failed | Errors | Skipped",
+                   "--- | --- | --- | --- | ---"]
+          bad = False
+          for category in ("unit", "integration"):
+              try:
+                  cases = list(ET.parse(folder / f"{app}-{category}.xml").iter("testcase"))
+              except (OSError, ET.ParseError) as exc:
+                  print(exc)
+                  cases = []
+              failed = sum(c.find("failure") is not None for c in cases)
+              errors = sum(c.find("error") is not None for c in cases)
+              skipped = sum(c.find("skipped") is not None for c in cases)
+              passed = len(cases) - failed - errors - skipped
+              lines.append(f"{category} | {passed} | {failed} | {errors} | {skipped}")
+              bad |= bool(failed or errors or passed <= 0)
+          summary = "\n".join(lines)
           print(summary)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(summary, file=out)
-          if failed or errors:
-              raise SystemExit("Unit test failures or errors detected")
-          if not passed:
-              raise SystemExit("No executed unit tests found in JUnit XML")
+          if bad:
+              raise SystemExit("Failed tests, errors or a category with no executed tests")
           PY
 
       - name: Upload test reports and logs
         if: always() && steps.tests.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
-          name: unit-results-${{ matrix.app }}
+          name: test-results-${{ matrix.app }}
           path: ${{ runner.temp }}/reports/
           retention-days: 14
           if-no-files-found: warn
