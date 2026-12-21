@@ -2,141 +2,222 @@ name: Frappe Application CI
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'apps/**'
-      - '.github/workflows/ci.yml'
-
+    branches: [main]
+    paths: ['apps/**', '.github/workflows/ci.yml']
   pull_request:
-    branches:
-      - main
-    paths:
-      - 'apps/**'
-      - '.github/workflows/ci.yml'
-
+    branches: [main]
+    paths: ['apps/**', '.github/workflows/ci.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-
   detect-changes:
-    name: Detect Changed Applications
-    runs-on: ubuntu-latest
-
+    name: Detect changed applications
+    runs-on: ubuntu-24.04
     outputs:
-      apps: ${{ steps.changes.outputs.apps }}
-
+      apps: ${{ steps.select.outputs.apps }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Identify modified applications
-        id: changes
-        shell: bash
+      - name: Select applications
+        id: select
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          set -euo pipefail
-
-          ALL_APPS='["fleet_core","trip_core","pay_core"]'
-
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            FILES=$(git diff --no-renames --name-only \
-              "$BASE_SHA...$HEAD_SHA")
-          elif [[ "$BEFORE_SHA" =~ ^0+$ ]] ||
-               ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
-            exit 0
-          else
-            FILES=$(git diff --no-renames --name-only \
-              "$BEFORE_SHA" "$GITHUB_SHA")
-          fi
-
-          echo "Changed files:"
-          printf '%s\n' "$FILES"
-
-          if grep -qxF '.github/workflows/ci.yml' <<< "$FILES"; then
-            echo "apps=$ALL_APPS" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          APPS=()
-
-          for APP in fleet_core trip_core pay_core
-          do
-            if grep -q "^apps/$APP/" <<< "$FILES"; then
-              APPS+=("$APP")
-            fi
-          done
-
-          JSON=$(jq -cn --args '$ARGS.positional' "${APPS[@]}")
-
-          echo "Selected applications: $JSON"
-          echo "apps=$JSON" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os, subprocess
+          apps = ["fleet_core", "trip_core", "pay_core"]
+          event = os.environ["GITHUB_EVENT_NAME"]
+          before = os.environ.get("BEFORE", "")
+          revision = None
+          if event == "pull_request":
+              revision = os.environ["BASE"] + "..." + os.environ["HEAD"]
+          elif event == "push" and before and before.strip("0"):
+              if subprocess.run(["git", "cat-file", "-e", before + "^{commit}"]).returncode == 0:
+                  revision = before + ".." + os.environ["GITHUB_SHA"]
+          # Manual runs, new branches and unavailable base commits check all apps.
+          if revision:
+              paths = subprocess.check_output(
+                  ["git", "diff", "--no-renames", "--name-only", "-z", revision, "--"]
+              ).split(b"\0")
+              if b".github/workflows/ci.yml" not in paths:
+                  apps = [a for a in apps if any(p.startswith(f"apps/{a}/".encode()) for p in paths)]
+          print("Selected apps:", apps)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("apps=" + json.dumps(apps), file=out)
+          PY
 
   application-check:
-    name: Check ${{ matrix.app }}
+    name: Unit tests - ${{ matrix.app }}
     needs: detect-changes
-
     if: needs.detect-changes.outputs.apps != '[]'
-
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.detect-changes.outputs.apps) }}
-
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v6
+    env:
+      APP: ${{ matrix.app }}
+      SITE: test.localhost
+      FRAPPE_BRANCH: version-16
+      # Temporary runner-only credentials. Never reuse on a real server.
+      DB_PASS: ci_only_db
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci_only_db
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+      redis-cache:
+        image: redis:8-alpine
+        ports: ['13000:6379']
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=12
+      redis-queue:
+        image: redis:8-alpine
+        ports: ['11000:6379']
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=12
+ steps:
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Verify application directory
-        env:
-          APP: ${{ matrix.app }}
+      - name: Check application and DocType test files
         run: |
-          echo "Selected application: $APP"
-
-          test -d "apps/$APP"
           test -f "apps/$APP/pyproject.toml"
+          files=$(find "apps/$APP" -type f -path '*/doctype/*/test_*.py')
+          test -n "$files"
+          printf '%s\n' "$files"
 
-          echo "Application directory verified"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
 
-      - name: Identify DocType test files
-        env:
-          APP: ${{ matrix.app }}
+      - name: Install dependencies and Bench
         run: |
-          FILES=$(find "apps/$APP" \
-            -path '*/doctype/*/test_*.py' -type f)
-
-          if [[ -z "$FILES" ]]; then
-            echo "No DocType test files found"
-            exit 1
-          fi
-
-          printf '%s\n' "$FILES"
-
-      - name: Verify unit test classes
-        env:
-          APP: ${{ matrix.app }}
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config mariadb-client \
+            libmariadb-dev libmariadb-dev-compat libffi-dev libssl-dev redis-tools
+          npm install -g yarn@1.22.22
+          python -m pip install uv
+          uv tool install --python "$(command -v python)" frappe-bench==5.31.1
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: Verify services and configure MariaDB
         run: |
-          grep -rnE \
-            '^class [[:alnum:]_]+\(UnitTestCase\)' \
-            "apps/$APP" \
-            --include="test_*.py"
+          python --version
+          node --version
+          yarn --version
+          bench --version
+          test "$(redis-cli -p 13000 ping)" = PONG
+          test "$(redis-cli -p 11000 ping)" = PONG
+          mariadb -h 127.0.0.1 -u root -p"$DB_PASS" -e "
+            SELECT VERSION();
+            SET GLOBAL character_set_server='utf8mb4';
+            SET GLOBAL collation_server='utf8mb4_unicode_ci';"
+
+      - name: Initialize Frappe v16
+        run: |
+          bench init --frappe-branch "$FRAPPE_BRANCH" \
+            --python "$(command -v python)" --skip-assets \
+            --skip-redis-config-generation "$HOME/frappe-bench"
+          cd "$HOME/frappe-bench"
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+
+      - name: Prepare monorepo apps in dependency order
+        run: |
+          cd "$HOME/frappe-bench"
+          case "$APP" in
+            fleet_core) required="fleet_core" ;;
+            trip_core)  required="fleet_core trip_core" ;;
+            pay_core)   required="fleet_core trip_core pay_core" ;;
+            *) exit 1 ;;
+          esac
+          for app in $required; do
+            # Bench clones a separate local repository for each app.
+            src="$RUNNER_TEMP/$app"
+            cp -a "$GITHUB_WORKSPACE/apps/$app" "$src"
+            git -C "$src" init -b version-16
+            git -C "$src" add -f .
+            git -C "$src" -c user.name=CI -c user.email=ci@example.invalid \
+              commit -qm "CI snapshot of $GITHUB_SHA"
+            bench get-app --skip-assets --branch version-16 "$app" "$src"
+          done
+          bench setup requirements --dev
+          echo "REQUIRED_APPS=$required" >> "$GITHUB_ENV"
+
+      - name: Create isolated site and install apps
+        run: |
+          cd "$HOME/frappe-bench"
+          bench new-site "$SITE" --db-host 127.0.0.1 \
+            --db-root-password "$DB_PASS" --admin-password ci_only_admin \
+            --mariadb-user-host-login-scope='%'
+          for app in $REQUIRED_APPS; do
+            bench --site "$SITE" install-app "$app"
+          done
+          bench --site "$SITE" set-config allow_tests true
+          bench --site "$SITE" list-apps
+
+      - name: Run only unit tests for the selected app
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$HOME/frappe-bench"
+          mkdir -p "$RUNNER_TEMP/reports"
+          bench --site "$SITE" run-tests --app "$APP" --test-category unit \
+            --junit-xml-output "$RUNNER_TEMP/reports/$APP.xml" \
+            2>&1 | tee "$RUNNER_TEMP/reports/$APP.log"
+
+      - name: Check JUnit results and write summary
+        if: always() && steps.tests.outcome != 'skipped'
+        run: |
+          python - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          app = os.environ["APP"]
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "reports"
+          cases = [c for f in folder.rglob("*.xml") for c in ET.parse(f).iter("testcase")]
+          failed = sum(c.find("failure") is not None for c in cases)
+          errors = sum(c.find("error") is not None for c in cases)
+          skipped = sum(c.find("skipped") is not None for c in cases)
+          passed = len(cases) - failed - errors - skipped
+          summary = (f"### {app} unit tests\n\nPassed | Failed | Errors | Skipped\n"
+                     f"--- | --- | --- | ---\n{passed} | {failed} | {errors} | {skipped}")
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(summary, file=out)
+          if failed or errors:
+              raise SystemExit("Unit test failures or errors detected")
+          if not passed:
+              raise SystemExit("No executed unit tests found in JUnit XML")
+          PY
+
+      - name: Upload test reports and logs
+        if: always() && steps.tests.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-results-${{ matrix.app }}
+          path: ${{ runner.temp }}/reports/
+          retention-days: 14
+          if-no-files-found: warn
