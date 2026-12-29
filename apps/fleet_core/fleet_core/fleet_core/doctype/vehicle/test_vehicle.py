@@ -43,9 +43,10 @@ class UnitTestVehicle(UnitTestCase):
 		self.assertEqual(normalize_vehicle_number(None), "")
 		self.assertEqual(normalize_vehicle_number("   "), "")
 
-
 class IntegrationTestVehicle(IntegrationTestCase):
-	"""CRUD, validation, boundary, default, and business logic tests for Vehicle."""
+	"""Crud, validation, boundary, default, and business logic tests for Vehicle."""
+
+
 
 	def test_create_vehicle_successfully(self):
 		"""Verify valid Vehicle creation, naming, and persisted fields."""
