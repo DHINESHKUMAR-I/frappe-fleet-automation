@@ -2,7 +2,7 @@ name: Frappe Application CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ['apps/**', '.github/workflows/ci.yml']
   pull_request:
     branches: [main]
