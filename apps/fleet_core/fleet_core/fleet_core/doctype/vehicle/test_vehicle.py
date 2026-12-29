@@ -246,3 +246,4 @@ class TestVehiclePermissions(IntegrationTestCase):
 			)
 		finally:
 			frappe.set_user(prev_user)
+git
