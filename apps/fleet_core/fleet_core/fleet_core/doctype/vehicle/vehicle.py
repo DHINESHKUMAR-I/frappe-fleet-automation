@@ -85,7 +85,6 @@ class Vehicle(Document):
 			return
 
 		previous_status = frappe.db.get_value("Vehicle", self.name, "status")
-		
 		if previous_status == self.status:
 			return
 
