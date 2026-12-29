@@ -139,7 +139,6 @@ class IntegrationTestTrip(IntegrationTestCase):
 	def test_boundary_distances_and_schedule_dates(self):
 		"""Verify zero/negative planned_distance, negative actual_distance, and end <= start are rejected."""
 		# Arrange
-		# changes for testing
 		start_dt = add_to_date(now_datetime(), hours=4)
 		# Act & Assert
 		self.assertRaises(frappe.ValidationError, create_test_trip, planned_distance=0.0)

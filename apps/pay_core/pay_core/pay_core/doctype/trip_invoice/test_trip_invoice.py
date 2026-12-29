@@ -223,11 +223,8 @@ class CrossAppTestTripInvoiceIntegration(IntegrationTestCase):
 
 class TestTripInvoicePermissions(IntegrationTestCase):
 	"""Role-based permission tests for Trip Invoice."""
-	#changes for testing
 	def test_non_system_manager_cannot_create_or_cancel_invoice(self):
 		"""verify Desk User without System Manager role cannot create or cancel Trip Invoice."""
-
-
 		# Arrange
 		_veh, _drv, trip, _assign = create_completed_trip_with_assignment()
 		invoice = create_test_invoice(trip=trip.name)
