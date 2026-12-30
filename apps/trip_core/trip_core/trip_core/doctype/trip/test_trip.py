@@ -267,3 +267,4 @@ class TestTripPermissions(IntegrationTestCase):
 			self.assertRaises(frappe.PermissionError, schedule_trip, trip.name)
 		finally:
 			frappe.set_user(prev_user)
+			#testing

@@ -225,5 +225,3 @@ class TestDriverPermissions(IntegrationTestCase):
 			)
 		finally:
 			frappe.set_user(prev_user)
-			
-			# testing line
