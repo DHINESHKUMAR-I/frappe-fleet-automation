@@ -51,4 +51,3 @@ def increment_vehicle_odometer(vehicle_name: str, distance: float) -> float:
 	vehicle.current_odometer = flt(vehicle.current_odometer) + dist
 	vehicle.save()
 	return vehicle.current_odometer
-# Verify Fleet Core pre-push testing
