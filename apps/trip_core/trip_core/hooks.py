@@ -20,8 +20,6 @@ add_to_apps_screen = [
  	}
 ]
 
-# Verify Trip Core parallel testing
-
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in
 # Manage Dock on a developer-mode site and press Export to App, and it is written to
 # `trip_core/dock/trip_core/trip_core.json` for git to carry. An app that ships none has no
