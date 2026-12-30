@@ -229,6 +229,7 @@ class TestTripInvoicePermissions(IntegrationTestCase):
 		invoice = create_test_invoice(trip=trip.name)
 		restricted_user = create_test_user(roles=["Desk User"])
 		prev_user = frappe.session.user
+		#error handling
 		try:
 			frappe.set_user(restricted_user.name)
 			self.assertRaises(frappe.PermissionError, get_trip_billing_details, trip.name)
