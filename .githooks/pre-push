@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+
+set -u
+set -o pipefail
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+BENCH="$ROOT/../frappe-bench"
+
+DETECT="$ROOT/scripts/detect_changed_apps.py"
+VERIFY="$ROOT/scripts/verify_source.py"
+
+LOG_DIR=$(git rev-parse --absolute-git-dir)/test-logs
+
+mkdir -p "$LOG_DIR" || exit 1
+
+ALL_APPS=(fleet_core trip_core pay_core)
+
+declare -A SITES=(
+    [fleet_core]="test-fleet.localhost"
+    [trip_core]="test-trip.localhost"
+    [pay_core]="test-pay.localhost"
+)
+
+while read -r local_ref local_sha remote_ref remote_sha
+do
+    # Run only when pushing to dev
+    if [[ "$remote_ref" != "refs/heads/dev" ]]; then
+        continue
+    fi
+
+    # Ignore branch deletion
+    if [[ "$local_sha" =~ ^0+$ ]]; then
+        continue
+    fi
+
+    echo "======================================"
+    echo "   FRAPPE PRE-PUSH TESTING"
+    echo "======================================"
+
+    # Verify required resources
+    if [[ ! -d "$BENCH" ]]; then
+        echo "ERROR: Frappe Bench not found."
+        exit 1
+    fi
+
+    if ! command -v bench >/dev/null 2>&1; then
+        echo "ERROR: Bench command not available."
+        exit 1
+    fi
+
+    if [[ ! -f "$DETECT" || ! -f "$VERIFY" ]]; then
+        echo "ERROR: Required Python scripts missing."
+        exit 1
+    fi
+
+    echo "Detecting changed applications..."
+
+    # New branch or unavailable remote commit
+    if [[ "$remote_sha" =~ ^0+$ ]] ||
+       ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null
+    then
+        APPS=("${ALL_APPS[@]}")
+    else
+        if ! CHANGED=$(python3 "$DETECT" \
+            "$remote_sha" "$local_sha")
+        then
+            echo "ERROR: Application detection failed."
+            exit 1
+        fi
+
+        if [[ -z "$CHANGED" ]]; then
+            echo "No application changes detected."
+            echo "Skipping application tests."
+            continue
+        fi
+
+        mapfile -t APPS <<< "$CHANGED"
+    fi
+
+    echo "Selected applications: ${APPS[*]}"
+
+    # Verify committed source matches Bench source
+    echo "Verifying application source code..."
+
+    if ! python3 "$VERIFY" "$local_sha"; then
+        echo "ERROR: Bench and committed source differ."
+        echo "Push blocked."
+        exit 1
+    fi
+
+    declare -A PIDS=()
+
+    # Start application tests in parallel
+    for app in "${APPS[@]}"
+    do
+        site="${SITES[$app]}"
+        logfile="$LOG_DIR/$app.log"
+
+        echo "Starting $app tests on $site"
+
+        (
+            unset $(git rev-parse --local-env-vars)
+            cd "$BENCH" || exit 1
+
+            bench --site "$site" run-tests \
+                --app "$app" \
+                --test-category all
+
+        ) > "$logfile" 2>&1 < /dev/null &
+
+        PIDS[$app]=$!
+    done
+
+    FAILED=0
+
+    echo "Waiting for test completion..."
+
+    # Collect individual test results
+    for app in "${APPS[@]}"
+    do
+        logfile="$LOG_DIR/$app.log"
+
+        if wait "${PIDS[$app]}"; then
+            echo "[PASS] $app"
+            grep -E 'Ran [0-9]+ tests?' "$logfile" || true
+        else
+            echo "[FAIL] $app"
+            tail -n 30 "$logfile"
+            echo "Detailed log: $logfile"
+            FAILED=1
+        fi
+    done
+
+    echo "======================================"
+
+    if [[ "$FAILED" -ne 0 ]]; then
+        echo "TESTS FAILED - PUSH BLOCKED"
+        exit 1
+    fi
+
+    # Check that source did not change during testing
+    if ! python3 "$VERIFY" "$local_sha"; then
+        echo "Source changed during testing."
+        echo "Push blocked."
+        exit 1
+    fi
+
+    echo "ALL SELECTED TESTS PASSED"
+    echo "PUSH ALLOWED"
+    echo "======================================"
+
+done
+
+exit 0
