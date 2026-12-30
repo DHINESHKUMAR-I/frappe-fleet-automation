@@ -225,14 +225,12 @@ class TestTripInvoicePermissions(IntegrationTestCase):
 	"""Role-based permission tests for Trip Invoice."""
 	def test_non_system_manager_cannot_create_or_cancel_invoice(self):
 		"""verify Desk User without System Manager role cannot create or cancel Trip Invoice."""
-		# Arrange
 		_veh, _drv, trip, _assign = create_completed_trip_with_assignment()
 		invoice = create_test_invoice(trip=trip.name)
 		restricted_user = create_test_user(roles=["Desk User"])
 		prev_user = frappe.session.user
 		try:
 			frappe.set_user(restricted_user.name)
-			# Act & Assert
 			self.assertRaises(frappe.PermissionError, get_trip_billing_details, trip.name)
 			self.assertRaises(frappe.PermissionError, cancel_invoice, invoice.name)
 		finally:
