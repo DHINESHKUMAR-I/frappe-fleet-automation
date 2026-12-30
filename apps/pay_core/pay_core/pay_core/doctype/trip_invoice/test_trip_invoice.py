@@ -237,5 +237,3 @@ class TestTripInvoicePermissions(IntegrationTestCase):
 			self.assertRaises(frappe.PermissionError, cancel_invoice, invoice.name)
 		finally:
 			frappe.set_user(prev_user)
-
-			# testing line
