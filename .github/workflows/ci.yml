@@ -1,69 +1,53 @@
 name: Frappe Application CI
 
 on:
-  push:
-    branches: [main, dev]
-    paths: ['apps/**', '.github/workflows/ci.yml']
   pull_request:
     branches: [main]
-    paths: ['apps/**', '.github/workflows/ci.yml']
-  workflow_dispatch:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
+concurrency:
+  group: frappe-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  detect-changes:
-    name: Detect changed applications
+  validate:
+    name: Validate dev to main
     runs-on: ubuntu-24.04
-    outputs:
-      apps: ${{ steps.select.outputs.apps }}
+    timeout-minutes: 5
     steps:
+      - name: Require dev from this repository
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$SOURCE_REPO" != "$GITHUB_REPOSITORY" || "$GITHUB_HEAD_REF" != dev ]]; then
+            echo "::error::Only this repository's dev branch may merge into main."
+            exit 1
+          fi
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Select applications
-        id: select
-        env:
-          BEFORE: ${{ github.event.before }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+      - name: Check application packages and DocType test files
         run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          apps = ["fleet_core", "trip_core", "pay_core"]
-          event = os.environ["GITHUB_EVENT_NAME"]
-          before = os.environ.get("BEFORE", "")
-          revision = None
-          if event == "pull_request":
-              revision = os.environ["BASE"] + "..." + os.environ["HEAD"]
-          elif event == "push" and before and before.strip("0"):
-              if subprocess.run(["git", "cat-file", "-e", before + "^{commit}"]).returncode == 0:
-                  revision = before + ".." + os.environ["GITHUB_SHA"]
-          # Manual runs, new branches and unavailable base commits check all apps.
-          if revision:
-              paths = subprocess.check_output(
-                  ["git", "diff", "--no-renames", "--name-only", "-z", revision, "--"]
-              ).split(b"\0")
-              if b".github/workflows/ci.yml" not in paths:
-                  apps = [a for a in apps if any(p.startswith(f"apps/{a}/".encode()) for p in paths)]
-          print("Selected apps:", apps)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("apps=" + json.dumps(apps), file=out)
-          PY
+          for app in fleet_core trip_core pay_core; do
+            test -f "apps/$app/pyproject.toml"
+            files=$(find "apps/$app" -type f -path '*/doctype/*/test_*.py')
+            test -n "$files"
+            printf '%s\n' "$files"
+          done
 
   application-check:
     name: All tests - ${{ matrix.app }}
-    needs: detect-changes
-    if: needs.detect-changes.outputs.apps != '[]'
+    needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
-        app: ${{ fromJSON(needs.detect-changes.outputs.apps) }}
+        app: [fleet_core, trip_core, pay_core]
     env:
       APP: ${{ matrix.app }}
       SITE: test.localhost
@@ -97,14 +81,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-
-      - name: Check application and DocType test files
-        run: |
-          test -f "apps/$APP/pyproject.toml"
-          files=$(find "apps/$APP" -type f -path '*/doctype/*/test_*.py')
-          test -n "$files"
-          printf '%s\n' "$files"
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -157,7 +133,6 @@ jobs:
             *) exit 1 ;;
           esac
           for app in $required; do
-            # Bench clones a separate local repository for each app.
             src="$RUNNER_TEMP/$app"
             cp -a "$GITHUB_WORKSPACE/apps/$app" "$src"
             git -C "$src" init -b version-16
@@ -181,7 +156,7 @@ jobs:
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" list-apps
 
-      - name: Run unit and integration tests for the selected app
+      - name: Run unit and integration tests
         id: tests
         shell: bash
         run: |
@@ -234,3 +209,22 @@ jobs:
           path: ${{ runner.temp }}/reports/
           retention-days: 14
           if-no-files-found: warn
+
+  merge-check:
+    name: Frappe merge check
+    needs: [validate, application-check]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require validation and all three matrix jobs to pass
+        env:
+          VALIDATION: ${{ needs.validate.result }}
+          TESTS: ${{ needs.application-check.result }}
+        run: |
+          echo "PR validation = $VALIDATION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Application tests = $TESTS" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$VALIDATION" != success || "$TESTS" != success ]]; then
+            echo "::error::PR validation or application tests did not succeed."
+            exit 1
+          fi
