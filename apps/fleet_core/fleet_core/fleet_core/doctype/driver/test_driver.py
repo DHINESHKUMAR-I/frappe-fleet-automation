@@ -224,5 +224,5 @@ class TestDriverPermissions(IntegrationTestCase):
 				frappe.PermissionError, set_driver_status, admin_driver.name, "Inactive"
 			)
 		finally:
-			frappe.set_user(prev_user
+			frappe.set_user(prev_user)
 			# testing line
